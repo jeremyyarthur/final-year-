@@ -1,0 +1,7 @@
+exports/*.geojson
+exports/*.csv
+exports/*.tif
+__pycache__/
+.DS_Store
+.vercel
+

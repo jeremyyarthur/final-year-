@@ -1,0 +1,11 @@
+.github/
+.vscode/
+deploy/
+exports/
+gee/
+tools/
+Dockerfile
+.dockerignore
+netlify.toml
+HOSTING.md
+README.md

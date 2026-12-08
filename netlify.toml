@@ -1,0 +1,20 @@
+# Netlify settings for AsaaseCheck (static site, no build step)
+[build]
+  publish = "."
+
+[[headers]]
+  for = "/*.geojson"
+  [headers.values]
+    Content-Type = "application/geo+json"
+    Cache-Control = "public, max-age=3600"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

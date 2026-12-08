@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AsaaseCheck — Land Suitability Assessment</title>
+  <meta name="description" content="Check whether a plot in Accra was once a dumpsite, lagoon or wetland, how likely it is to flood, and see the evidence before you buy or build.">
+  <meta name="theme-color" content="#1a73e8">
+  <meta property="og:title" content="AsaaseCheck — know the land's history before you build">
+  <meta property="og:description" content="Land suitability checks for Accra: former dumpsites, flood susceptibility and satellite evidence.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="icons/icon-512.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="lib/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#q">Skip to search</a>
+  <div id="status" class="sr-only" aria-live="polite"></div>
+  <!-- Front-end tier: map + floating controls -->
+  <div id="map"></div>
+
+  <div class="searchbox" id="searchbox">
+    <button class="iconbtn" id="menuBtn" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></button>
+    <input id="q" placeholder="Search a place, coordinates or report code" autocomplete="off" aria-label="Search">
+    <button class="iconbtn" id="searchGo" aria-label="Search" style="color:var(--blue)"><svg width="22" height="22" viewBox="0 0 24 24"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
+    <span class="sep"></span>
+    <button class="iconbtn" id="clearBtn" aria-label="Clear"><svg width="22" height="22" viewBox="0 0 24 24"><path fill="currentColor" d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+    <div class="suggest" id="suggest"></div>
+  </div>
+
+  <div class="chips" id="chips">
+    <button class="chip on" data-layer="history"><span class="dot" style="background:#a0522d"></span>Former dumpsites</button>
+    <button class="chip on" data-layer="formerWater"><span class="dot" style="background:#7baaf7"></span>Former water</button>
+    <button class="chip" data-layer="jrc"><span class="dot" style="background:#1565c0"></span>Water since 1984 (satellite)</button>
+    <button class="chip on" data-layer="flood"><span class="dot" style="background:#ea4335"></span>Flood susceptibility</button>
+    <button class="chip" data-layer="extent"><span class="dot" style="background:#1a73e8"></span>June 2026 flooding</button>
+    <button class="chip on" data-layer="water"><span class="dot" style="background:#4285f4"></span>Waterways</button>
+    <span class="chip warn" id="sampleChip" hidden>Sample data</span>
+  </div>
+
+  <aside class="side" id="side" aria-label="Land report">
+    <button class="sheet-handle" id="sheetHandle" aria-label="Expand or shrink the report"><span></span></button>
+    <div class="side-scroll" id="sideBody"></div>
+    <button class="collapse" id="collapse" aria-label="Show or hide the panel"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg></button>
+  </aside>
+
+  <button class="layerbtn" id="layerBtn" aria-label="Switch between map and satellite">
+    <span class="lab"><svg width="14" height="14" viewBox="0 0 24 24"><path fill="#fff" d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></svg><span id="layerLab">Satellite</span></span>
+  </button>
+  <div class="legend">
+    <span><i class="sw" style="background:rgba(160,82,45,.45)"></i>Former dumpsite</span>
+    <span><i class="sw" style="background:rgba(66,133,244,.25);border:1px dashed #4285f4"></i>Former water</span>
+    <span><i class="sw" style="background:#fbbc04"></i><i class="sw" style="background:#fb8c00"></i><i class="sw" style="background:#ea4335"></i>Flood susceptibility</span>
+  </div>
+  <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><div class="hr"></div><button id="zout" aria-label="Zoom out">−</button></div>
+  <div class="offline" id="offline">Map tiles could not load. Check your internet connection; the data layers still work.</div>
+
+  <!-- Menu -->
+  <div class="drawer-bg" id="drawerBg"></div>
+  <nav class="drawer" id="drawer" aria-label="Menu">
+    <div class="brand"><svg width="34" height="34" viewBox="0 0 24 24"><path fill="#ea4335" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><path d="M8.5 9.5c1.2-.9 2.3.9 3.5 0s2.3-.9 3.5 0" stroke="#fff" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg><div><b>AsaaseCheck</b><small>Know the land's history before you build</small></div></div>
+    <button class="mi" data-go="map">🗺️&nbsp; Check land on the map</button>
+    <button class="mi" data-go="about">ℹ️&nbsp; Data &amp; method</button>
+  </nav>
+
+  <!-- Data & method page -->
+  <section class="page" id="page-about">
+    <div class="pagebar"><button class="iconbtn" data-go="map" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg></button><h2>Data &amp; method</h2></div>
+    <div class="wrap about">
+      <p>AsaaseCheck assesses the <b>physical suitability</b> of land for building in Greater Accra from historical and spatial data. It does not confirm legal ownership; that needs an official search at the Lands Commission.</p>
+      <div class="notebox">This version runs on <b>sample data layers</b> for demonstration. Replace the files in <code>data/</code> with the Google Earth Engine exports to use real data.</div>
+      <h3>How a location is assessed</h3>
+      <table>
+        <tr><th>Criterion</th><th>Weight (AHP)</th><th>High</th><th>Medium</th><th>Low</th></tr>
+        <tr><td>Flood susceptibility (Random Forest model)</td><td>37.6%</td><td>High or very high class</td><td>Moderate class</td><td>Low class</td></tr>
+        <tr><td>Waterway proximity</td><td>21.5%</td><td>Within 30 m</td><td>30–100 m</td><td>Over 100 m</td></tr>
+        <tr><td>Past land use</td><td>21.5%</td><td>On a dumpsite, reclaimed land, wetland or former water</td><td>Within 300 m of one</td><td>None recorded nearby</td></tr>
+        <tr><td>Low-lying terrain</td><td>12.1%</td><td>Under 10 m, or valley floor</td><td>10–25 m</td><td>Over 25 m</td></tr>
+        <tr><td>Coastal exposure</td><td>7.4%</td><td>Within 150 m of shore</td><td>150–500 m</td><td>Over 500 m</td></tr>
+      </table>
+      <p>Ratings score 100 (high), 55 (medium) or 10 (low) and are combined with the weights. A score of 55 or more is high risk, 30–54 medium, below 30 low. Any high criterion makes the overall rating at least medium; high flood susceptibility, waterway proximity or past land use makes it high.</p>
+      <h3>Data sources</h3>
+      <table>
+        <tr><th>Layer</th><th>Source</th></tr>
+        <tr><td>Flood susceptibility</td><td>Random Forest model trained on the June 2026 floods (Sentinel-1) in Google Earth Engine</td></tr>
+        <tr><td>Water history</td><td>JRC Global Surface Water, 1984–present</td></tr>
+        <tr><td>Land-cover timeline</td><td>Random Forest classification of Landsat and Sentinel-2 images (1990, 2000, 2010, 2020)</td></tr>
+        <tr><td>Former dumpsites</td><td>Documentary records, verified on historical satellite imagery</td></tr>
+        <tr><td>Waterways, coastline</td><td>OpenStreetMap</td></tr>
+        <tr><td>Elevation</td><td>Copernicus GLO-30 Digital Elevation Model</td></tr>
+        <tr><td>Base maps</td><td>CARTO / OpenStreetMap; Esri World Imagery</td></tr>
+      </table>
+      <h3>Limits</h3>
+      <p>Most satellite layers are 30 m, about the size of one plot, so results describe the area around a plot. Undocumented dumpsites cannot be detected. A low rating does not certify a plot as safe: always do a site survey and a Lands Commission search.</p>
+    </div>
+  </section>
+
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="box">
+    <h3 id="modalTitle"></h3><div id="modalBody"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="modalClose">Close</button><button class="btn primary" id="modalCopy">Copy</button></div>
+  </div></div>
+  <div class="toast" id="toast"></div>
+  <div id="print"></div>
+
+  <script src="lib/leaflet/leaflet.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

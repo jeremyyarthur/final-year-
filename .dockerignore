@@ -1,0 +1,6 @@
+.git
+exports
+tools
+gee
+*.zip
+__pycache__
