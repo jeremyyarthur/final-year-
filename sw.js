@@ -2,7 +2,7 @@
 // version available offline. Network first, so updates appear immediately;
 // the cache is only used when there is no connection.
 // Map tiles and satellite imagery are NOT cached (their licences do not allow it).
-const CACHE = "asaasecheck-v2";
+const CACHE = "asaasecheck-v3";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/style.css",
   "lib/leaflet/leaflet.css", "lib/leaflet/leaflet.js",

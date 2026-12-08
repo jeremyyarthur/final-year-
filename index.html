@@ -16,6 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -38,7 +39,6 @@
     <button class="chip on" data-layer="formerWater"><span class="dot" style="background:#7baaf7"></span>Former water</button>
     <button class="chip" data-layer="jrc"><span class="dot" style="background:#1565c0"></span>Water since 1984 (satellite)</button>
     <button class="chip on" data-layer="flood"><span class="dot" style="background:#ea4335"></span>Flood susceptibility</button>
-    <button class="chip" data-layer="extent"><span class="dot" style="background:#1a73e8"></span>June 2026 flooding</button>
     <button class="chip on" data-layer="water"><span class="dot" style="background:#4285f4"></span>Waterways</button>
     <span class="chip warn" id="sampleChip" hidden>Sample data</span>
   </div>
@@ -93,7 +93,7 @@
         <tr><td>Former dumpsites</td><td>Documentary records, verified on historical satellite imagery</td></tr>
         <tr><td>Waterways, coastline</td><td>OpenStreetMap</td></tr>
         <tr><td>Elevation</td><td>Copernicus GLO-30 Digital Elevation Model</td></tr>
-        <tr><td>Base maps</td><td>CARTO / OpenStreetMap; Esri World Imagery</td></tr>
+        <tr><td>Base maps</td><td>OpenFreeMap / OpenStreetMap; Esri World Imagery</td></tr>
       </table>
       <h3>Limits</h3>
       <p>Most satellite layers are 30 m, about the size of one plot, so results describe the area around a plot. Undocumented dumpsites cannot be detected. A low rating does not certify a plot as safe: always do a site survey and a Lands Commission search.</p>
@@ -108,6 +108,8 @@
   <div id="print"></div>
 
   <script src="lib/leaflet/leaflet.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.20/leaflet-maplibre-gl.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

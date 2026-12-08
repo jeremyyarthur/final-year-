@@ -7,8 +7,9 @@ html,body{margin:0;height:100%;overflow:hidden}
 body{font-family:Roboto,Arial,sans-serif;color:var(--ink);font-size:14px;line-height:1.45}
 button{font:inherit;cursor:pointer}
 input,textarea{font:inherit}
-#map{position:fixed;inset:0;background:#aadaff}
+#map{position:fixed;inset:0;background:#e5e3df}
 .leaflet-container{font-family:Roboto,Arial,sans-serif}
+.maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{display:none!important}
 /* search box */
 .searchbox{position:fixed;z-index:1001;top:12px;left:12px;width:392px;max-width:calc(100vw - 24px);background:#fff;border-radius:24px;box-shadow:var(--shadow2);display:flex;align-items:center;height:48px;padding:0 6px}
 .searchbox.panel-open{border-radius:8px}

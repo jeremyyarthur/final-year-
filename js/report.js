@@ -80,7 +80,7 @@ export function renderReport(a, tab, meta, opened) {
     body = `<ol class="steps">${nextSteps(a).map(s => `<li>${esc(s)}</li>`).join("")}</ol>`;
   } else {
     body = Object.values(f).map(x => `<div class="item"><div class="ico">${svg(ICON[x.key])}</div><div><div class="t">${esc(x.name)}</div><div class="s" style="font-size:13px">${esc(x.source || "")}</div></div></div>`).join("")
-      + `<div class="foot">Data version: <b>${esc(meta.dataVersion)}</b>${meta.sample ? " (sample layers)" : ""}. Base maps © OpenStreetMap contributors © CARTO; satellite imagery © Esri.</div>`;
+      + `<div class="foot">Data version: <b>${esc(meta.dataVersion)}</b>${meta.sample ? " (sample layers)" : ""}. Base maps © OpenStreetMap contributors © OpenFreeMap; satellite imagery © Esri.</div>`;
   }
 
   const openedNote = opened && opened.date && opened.date.toDateString() !== a.generated.toDateString()

@@ -157,4 +157,4 @@ All weights and thresholds are in `js/config.js`. If you change them, update Cha
 | Changes not showing | Save the file; Live Server reloads automatically (or press Ctrl + F5) |
 
 ## Data credits
-© OpenStreetMap contributors · © CARTO · Imagery © Esri (World Imagery and Wayback) · JRC Global Surface Water (Pekel et al., 2016) · Copernicus / ESA Sentinel and GLO-30 DEM · NASA/USGS Landsat · MERIT Hydro · CHIRPS
+© OpenStreetMap contributors · © OpenFreeMap · Imagery © Esri (World Imagery and Wayback) · JRC Global Surface Water (Pekel et al., 2016) · Copernicus / ESA Sentinel and GLO-30 DEM · NASA/USGS Landsat · MERIT Hydro · CHIRPS

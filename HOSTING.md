@@ -115,7 +115,7 @@ On **Render**: **New → Web Service →** connect the GitHub repository → Ren
 ## Before you share it publicly
 
 - [ ] **Replace the sample data** with the Google Earth Engine exports (README §4). Until then the app clearly shows "Sample data". Do not present sample results as real.
-- [ ] **Check map service terms.** CARTO base maps and Esri imagery are used free for non-commercial and educational purposes, with the credits shown on the map. Heavy public use may need a (free) account or API key from the provider. If AsaaseCheck ever becomes a commercial service, it needs commercial licences, including for Google Earth Engine.
+- [ ] **Check map service terms.** OpenFreeMap / OpenStreetMap base maps and Esri imagery are used free for non-commercial and educational purposes, with the credits shown on the map. Heavy public use may need a (free) account or API key from the provider. If AsaaseCheck ever becomes a commercial service, it needs commercial licences, including for Google Earth Engine.
 - [ ] **Test on real phones** (Android and iPhone) over mobile data.
 - [ ] **Try "Add to Home screen"** on a phone: it installs like an app.
 - [ ] Share a report link and open it on another device. It should show the same report.

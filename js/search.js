@@ -95,12 +95,14 @@ export function buildLocalIndex(data) {
   return entries;
 }
 
+const normText = s => String(s || "").trim().toLowerCase().replace(/[-_]+/g, " ");
+
 function matchScore(name, q) {
-  const low = name.toLowerCase();
-  if (low === q) return 0;
-  if (low.startsWith(q)) return 1;
-  if (low.includes(" " + q)) return 2;
-  const idx = low.indexOf(q);
+  const low = normText(name), query = normText(q);
+  if (low === query) return 0;
+  if (low.startsWith(query)) return 1;
+  if (low.includes(" " + query)) return 2;
+  const idx = low.indexOf(query);
   return idx >= 0 ? 3 + idx : -1;
 }
 
@@ -170,10 +172,24 @@ function nominatimToItem(r, data) {
   return { t: title, d: sub || "Greater Accra, Ghana", p, label: title, ic: meta.ic, zoom: meta.zoom, kind: "remote" };
 }
 
+function fetchWithTimeout(url, opts, timeoutMs, parentSignal) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const onParentAbort = () => ctrl.abort();
+  if (parentSignal) {
+    if (parentSignal.aborted) ctrl.abort();
+    else parentSignal.addEventListener("abort", onParentAbort, { once: true });
+  }
+  return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => {
+    clearTimeout(timer);
+    if (parentSignal) parentSignal.removeEventListener("abort", onParentAbort);
+  });
+}
+
 async function fetchPhoton(query, data, signal) {
   const { west, south, east, north, center } = STUDY_AREA;
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&lat=${center[0]}&lon=${center[1]}&bbox=${west},${south},${east},${north}&lang=en&limit=8`;
-  const res = await fetch(url, { signal });
+  const res = await fetchWithTimeout(url, {}, 3500, signal);
   if (!res.ok) throw new Error(`Photon ${res.status}`);
   const json = await res.json();
   return (json.features || []).map(f => photonToItem(f, data)).filter(Boolean);
@@ -182,42 +198,42 @@ async function fetchPhoton(query, data, signal) {
 async function fetchNominatim(query, data, signal) {
   const { west, south, east, north } = STUDY_AREA;
   const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=jsonv2&addressdetails=1&countrycodes=gh&viewbox=${west},${south},${east},${north}&bounded=1&limit=8`;
-  const res = await fetch(url, { signal, headers: { Accept: "application/json" } });
+  const res = await fetchWithTimeout(url, { headers: { Accept: "application/json" } }, 5000, signal);
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
   const json = await res.json();
   return (Array.isArray(json) ? json : []).map(r => nominatimToItem(r, data)).filter(Boolean);
 }
 
 export async function searchRemote(query, data, signal) {
-  const key = query.trim().toLowerCase();
+  const key = normText(query);
   if (key.length < 2) return [];
   if (remoteCache.has(key)) return remoteCache.get(key);
 
   let results = [];
   try {
-    results = await fetchPhoton(query, data, signal);
+    results = await fetchNominatim(query, data, signal);
   } catch (err) {
-    if (err.name === "AbortError") throw err;
+    if (signal?.aborted) throw err;
   }
-  if (results.length < 3 && !signal?.aborted) {
+  if (results.length < 2 && !signal?.aborted) {
     try {
-      const nom = await fetchNominatim(query, data, signal);
-      results = mergeUnique(results, nom);
+      const ph = await fetchPhoton(query, data, signal);
+      results = mergeUnique(results, ph);
     } catch (err) {
-      if (err.name === "AbortError") throw err;
+      if (signal?.aborted) throw err;
     }
   }
-  remoteCache.set(key, results);
+  if (results.length) remoteCache.set(key, results);
   return results;
 }
 
 export function mergeUnique(primary, secondary) {
   const out = [...primary];
   for (const item of secondary) {
-    const norm = item.t.trim().toLowerCase();
+    const norm = normText(item.t);
     const dup = out.some(existing =>
       existing.p && item.p &&
-      existing.t.trim().toLowerCase() === norm &&
+      normText(existing.t) === norm &&
       distance(existing.p, item.p) < 350
     );
     if (!dup) out.push(item);

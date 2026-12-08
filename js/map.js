@@ -12,27 +12,74 @@ export function createMap(data, onClick) {
   map.attributionControl.setPrefix(false);
   L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
 
-  // Base maps
-  const street = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    { subdomains: "abcd", maxZoom: 20, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>' });
-  const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    { maxZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" });
-  const labels = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 20 });
-  street.addTo(map);
-
   // Fallback land shape so the map is readable even if tiles cannot load (offline)
   const fallback = map.createPane("fallback"); fallback.style.zIndex = 150;
   L.geoJSON(data.land, { pane: "fallback", interactive: false, style: { stroke: false, fillColor: "#f5f3ef", fillOpacity: 1 } }).addTo(map);
+
+  // Place labels (shown when tiles are unavailable, e.g. offline)
+  const labelGroup = L.layerGroup().addTo(map);
+  Object.entries(data.places).forEach(([n, c]) => L.tooltip({ permanent: true, direction: "center", className: "lbl", interactive: false }).setLatLng(c).setContent(n).addTo(labelGroup));
+  let tilesOK = false;
+  const updateLabels = () => {
+    const show = !tilesOK && map.getZoom() >= 13;
+    labelGroup.eachLayer(l => { const el = l.getElement && l.getElement(); if (el) el.style.display = show ? "" : "none"; });
+  };
+  const markLoaded = () => { tilesOK = true; document.getElementById("offline").style.display = "none"; updateLabels(); };
+  const markOffline = () => { if (!tilesOK) document.getElementById("offline").style.display = "block"; };
+
+  function makeOsmLayer() {
+    const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    });
+    osm.on("tileload", markLoaded);
+    osm.on("tileerror", markOffline);
+    return osm;
+  }
+
+  function makeStreetLayer() {
+    if (typeof L.maplibreGL === "function") {
+      try {
+        const glLayer = L.maplibreGL({
+          style: "https://tiles.openfreemap.org/styles/bright",
+          pane: "tilePane",
+          attribution: '© <a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        });
+        glLayer.on("add", () => {
+          const gl = glLayer.getMaplibreMap && glLayer.getMaplibreMap();
+          if (!gl) return;
+          gl.on("load", markLoaded);
+          gl.on("idle", markLoaded);
+          gl.on("error", () => {
+            if (!tilesOK && map.hasLayer(glLayer)) {
+              map.removeLayer(glLayer);
+              street = makeOsmLayer().addTo(map);
+            }
+          });
+        });
+        return glLayer;
+      } catch (e) { /* fall back to OSM raster tiles */ }
+    }
+    return makeOsmLayer();
+  }
+
+  // Base maps (keyless Google-Maps-style vector map + Esri hybrid satellite)
+  let street = makeStreetLayer();
+  const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 19, attribution: "Imagery © Esri, Maxar, Earthstar Geographics" });
+  const labels = L.layerGroup([
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, opacity: 0.75 }),
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 })
+  ]);
+  satellite.on("tileload", markLoaded);
+  satellite.on("tileerror", markOffline);
+  street.addTo(map);
 
   // Data layers
   const layers = {
     flood: L.geoJSON(data.floodZones, {
       style: f => ({ stroke: false, fillColor: FLOOD_COLORS[f.properties.class], fillOpacity: 0.16 }),
       onEachFeature: (f, l) => l.bindTooltip(`Flood susceptibility: ${FLOOD_CLASSES[f.properties.class]}`, { sticky: true })
-    }),
-    extent: L.geoJSON(data.floodExtent, {
-      style: { color: "#1a73e8", weight: 1, dashArray: "3 3", fillColor: "#1a73e8", fillOpacity: 0.15 },
-      onEachFeature: (f, l) => l.bindTooltip(`Flooded on ${f.properties.event}`, { sticky: true })
     }),
     water: L.geoJSON(data.waterways, {
       style: f => f.geometry.type === "Polygon" ? { color: "#4285f4", weight: 1, fillColor: "#aadaff", fillOpacity: 0.95 } : { color: "#4285f4", weight: 3.5 },
@@ -53,18 +100,6 @@ export function createMap(data, onClick) {
   };
   ["flood", "history", "formerWater", "water"].forEach(k => layers[k].addTo(map));
 
-  // Place labels (shown when tiles are unavailable, e.g. offline)
-  const labelGroup = L.layerGroup().addTo(map);
-  Object.entries(data.places).forEach(([n, c]) => L.tooltip({ permanent: true, direction: "center", className: "lbl", interactive: false }).setLatLng(c).setContent(n).addTo(labelGroup));
-  let tilesOK = false;
-  const updateLabels = () => {
-    const show = !tilesOK && map.getZoom() >= 13;
-    labelGroup.eachLayer(l => { const el = l.getElement && l.getElement(); if (el) el.style.display = show ? "" : "none"; });
-  };
-  [street, satellite].forEach(t => {
-    t.on("tileload", () => { tilesOK = true; document.getElementById("offline").style.display = "none"; updateLabels(); });
-    t.on("tileerror", () => { if (!tilesOK) document.getElementById("offline").style.display = "block"; });
-  });
   map.on("zoomend", updateLabels); setTimeout(updateLabels, 0);
 
   map.on("click", e => onClick([e.latlng.lat, e.latlng.lng]));
@@ -98,7 +133,7 @@ export function createMap(data, onClick) {
   let mode = "map";
   function toggleBase() {
     if (mode === "map") { map.removeLayer(street); satellite.addTo(map); labels.addTo(map); mode = "satellite"; }
-    else { map.removeLayer(satellite); map.removeLayer(labels); street.addTo(map); mode = "map"; }
+    else { map.removeLayer(satellite); map.removeLayer(labels); street = makeStreetLayer().addTo(map); mode = "map"; }
     document.body.classList.toggle("sat", mode === "satellite");
     return mode;
   }
