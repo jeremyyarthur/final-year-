@@ -6,9 +6,13 @@ import { initThenNow } from "./imagery.js";
 import { renderReport, summaryText, printHtml, esc } from "./report.js";
 import { parseCode, hashFor, makeCode } from "./code.js";
 import { label } from "./assess.js";
+import {
+  buildLocalIndex, searchLocal, searchRemote, mergeUnique,
+  instantSpecialMatch, getRecent, addRecent, clearRecent
+} from "./search.js";
 
 const $ = s => document.querySelector(s);
-const state = { data: null, current: null, tab: "history", opened: null, ui: null, compare: null };
+const state = { data: null, localIndex: [], current: null, tab: "history", opened: null, ui: null, compare: null };
 
 /* ---------------- start ---------------- */
 async function start() {
@@ -18,6 +22,7 @@ async function start() {
     document.body.insertAdjacentHTML("beforeend", `<div class="fatal"><b>Could not load the data files.</b><br>Open AsaaseCheck through a local web server (VS Code: right-click index.html → <i>Open with Live Server</i>), not by double-clicking the file.<br><small>${esc(err.message)}</small></div>`);
     return;
   }
+  state.localIndex = buildLocalIndex(state.data);
   state.ui = createMap(state.data, p => check(p));
   if (state.data.meta.sample) $("#sampleChip").hidden = false;
   welcome();
@@ -29,14 +34,17 @@ async function start() {
 function check(p, opts = {}) {
   const { data, ui } = state;
   if (!isOnLand(p, data)) { toast("That point is in the sea or outside the study area. Pick a spot on land in Greater Accra."); return; }
-  state.current = assess(p, data);
+  state.current = assess(p, data, opts.label || null);
   state.tab = "history";
   state.opened = opts.opened || null;
   ui.showResult(state.current);
   $("#q").value = state.current.place;
   render();
   openSide();
-  if (opts.fly) { ui.map.once("moveend", () => reveal(p)); ui.map.flyTo(p, Math.max(ui.map.getZoom(), 16), { duration: 0.8 }); }
+  if (opts.fly) {
+    ui.map.once("moveend", () => reveal(p));
+    ui.map.flyTo(p, opts.zoom || Math.max(ui.map.getZoom(), 16), { duration: 0.8 });
+  }
   else reveal(p);
   const v = state.current.factors.landuse.verdict;
   $("#status").textContent = `Report ready for ${state.current.place}: ${v.title}. Overall: ${label(state.current.overall)}.`;
@@ -70,48 +78,162 @@ function printReport() {
 }
 
 /* ---------------- search ---------------- */
-let items = [], hl = -1;
-function parseCoords(s) {
-  const m = s.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
-  return m ? [Number(m[1]), Number(m[2])] : null;
+let items = [], hl = -1, debounceTimer = null, searchAbort = null, searchSeq = 0;
+
+function highlightMatch(text, query) {
+  const q = String(query || "").trim();
+  if (!q) return esc(text);
+  const idx = text.toLowerCase().indexOf(q.toLowerCase());
+  if (idx < 0) return esc(text);
+  return esc(text.slice(0, idx)) + "<mark>" + esc(text.slice(idx, idx + q.length)) + "</mark>" + esc(text.slice(idx + q.length));
 }
-function suggest() {
-  const q = $("#q").value.trim(), s = q.toLowerCase(), sg = $("#suggest");
-  items = []; hl = -1;
-  if (!s) { sg.style.display = "none"; return; }
-  const code = parseCode(q), coords = parseCoords(q);
-  if (code) items.push({ t: q.toUpperCase(), d: "Reopen a shared report", p: code.p, opened: code });
-  else if (coords) items.push({ t: q, d: "Check these coordinates", p: coords });
-  Object.keys(state.data.places).filter(n => n.toLowerCase().includes(s))
-    .sort((a, b) => a.toLowerCase().indexOf(s) - b.toLowerCase().indexOf(s)).slice(0, 6)
-    .forEach(n => items.push({ t: n, d: "Accra, Ghana", p: state.data.places[n] }));
-  sg.innerHTML = items.length
-    ? items.map((it, i) => `<button data-i="${i}"><span class="ic">📍</span><span>${esc(it.t)}<small>${esc(it.d)}</small></span></button>`).join("")
-    : `<button disabled><span class="ic">📍</span><span>No match<small>Try another area name, coordinates, or click the map</small></span></button>`;
+
+function closeSuggest() {
+  $("#suggest").style.display = "none";
+  $("#searchbox").classList.remove("suggest-open");
+}
+
+function renderSuggest({ header = "", showClear = false, list = [], query = "", loading = false, hasRemote = false, emptyMsg = "" }) {
+  const sg = $("#suggest");
+  items = list;
+  hl = -1;
+  const headHtml = header
+    ? `<div class="suggest-head"><span>${esc(header)}</span>${showClear ? '<button type="button" class="suggest-clear" id="clearRecent">Clear</button>' : ""}</div>`
+    : "";
+  const rowsHtml = list.length
+    ? list.map((it, i) => `<button type="button" data-i="${i}"><span class="ic">${it.ic || "📍"}</span><span class="tx"><b>${highlightMatch(it.t, query)}</b><small>${esc(it.d)}</small></span></button>`).join("")
+    : (loading ? "" : `<div class="suggest-empty"><span class="ic">📍</span><span><b>${esc(emptyMsg || "No match")}</b><small>Try a street, landmark, area name, coordinates, or report code</small></span></div>`);
+  const footHtml = loading
+    ? `<div class="suggest-foot">Searching Greater Accra…</div>`
+    : (hasRemote ? `<div class="suggest-foot">Map search © OpenStreetMap</div>` : "");
+  sg.innerHTML = headHtml + rowsHtml + footHtml;
   sg.style.display = "block";
-  sg.querySelectorAll("button[data-i]").forEach(b => b.onmousedown = e => { e.preventDefault(); pick(Number(b.dataset.i)); });
+  $("#searchbox").classList.add("suggest-open");
+  sg.querySelectorAll("button[data-i]").forEach(b => {
+    b.onmousedown = e => { e.preventDefault(); pick(Number(b.dataset.i)); };
+  });
+  const clr = $("#clearRecent");
+  if (clr) clr.onmousedown = e => { e.preventDefault(); clearRecent(); showEmptySuggest(); };
 }
+
+function showEmptySuggest() {
+  const recent = getRecent();
+  if (recent.length) {
+    renderSuggest({
+      header: "Recent searches",
+      showClear: true,
+      list: recent.map(r => ({ ...r, ic: "🕒" }))
+    });
+    return;
+  }
+  const popular = ["Agbogbloshie", "Kwame Nkrumah Circle", "East Legon", "Osu", "Weija"]
+    .filter(n => state.data.places[n])
+    .map(n => ({ t: n, d: "Accra, Ghana · Popular area", p: state.data.places[n], label: n, ic: "📍", zoom: 15 }));
+  renderSuggest({ header: "Popular in Greater Accra", list: popular });
+}
+
+function suggest() {
+  clearTimeout(debounceTimer);
+  if (searchAbort) { searchAbort.abort(); searchAbort = null; }
+  const q = $("#q").value.trim();
+  const seq = ++searchSeq;
+
+  if (!q) { showEmptySuggest(); return; }
+
+  const special = instantSpecialMatch(q);
+  if (special) {
+    renderSuggest({ list: [special], query: q });
+    return;
+  }
+
+  const local = searchLocal(q, state.localIndex);
+  const canRemote = q.length >= 2;
+  renderSuggest({ list: local, query: q, loading: canRemote, emptyMsg: "No matching place found" });
+
+  if (!canRemote) return;
+  debounceTimer = setTimeout(async () => {
+    searchAbort = new AbortController();
+    try {
+      const remote = await searchRemote(q, state.data, searchAbort.signal);
+      if (seq !== searchSeq || $("#q").value.trim() !== q) return;
+      const merged = mergeUnique(local, remote).slice(0, 10);
+      renderSuggest({
+        list: merged,
+        query: q,
+        hasRemote: remote.length > 0,
+        emptyMsg: navigator.onLine ? "No matching place in Greater Accra" : "No match in saved places (offline)"
+      });
+    } catch (err) {
+      if (err.name === "AbortError" || seq !== searchSeq) return;
+      renderSuggest({
+        list: local,
+        query: q,
+        emptyMsg: navigator.onLine ? "Map search unavailable right now" : "No match in saved places (offline)"
+      });
+    }
+  }, 300);
+}
+
+async function submitSearch() {
+  clearTimeout(debounceTimer);
+  if (hl >= 0 && items[hl]) { pick(hl); return; }
+  const q = $("#q").value.trim();
+  if (!q) { showEmptySuggest(); return; }
+
+  const special = instantSpecialMatch(q);
+  if (special) { items = [special]; pick(0); return; }
+
+  if (items.length) { pick(0); return; }
+  if (q.length < 2) { suggest(); return; }
+
+  if (searchAbort) searchAbort.abort();
+  searchAbort = new AbortController();
+  const seq = ++searchSeq;
+  renderSuggest({ list: [], query: q, loading: true });
+  try {
+    const local = searchLocal(q, state.localIndex);
+    const remote = await searchRemote(q, state.data, searchAbort.signal);
+    if (seq !== searchSeq) return;
+    const merged = mergeUnique(local, remote).slice(0, 10);
+    if (merged.length) { items = merged; pick(0); }
+    else renderSuggest({ list: [], query: q, emptyMsg: "No matching place in Greater Accra" });
+  } catch (err) {
+    if (err.name !== "AbortError") toast("Could not search the map right now.");
+  }
+}
+
 function pick(i) {
   const it = items[i]; if (!it) return;
-  $("#suggest").style.display = "none"; $("#q").blur();
-  check(it.p, { fly: true, opened: it.opened });
+  clearTimeout(debounceTimer);
+  if (searchAbort) { searchAbort.abort(); searchAbort = null; }
+  closeSuggest(); $("#q").blur();
+  addRecent(it);
+  check(it.p, { fly: true, zoom: it.zoom, opened: it.opened, label: it.label });
 }
 
 /* ---------------- UI wiring ---------------- */
 function bindUi() {
   const q = $("#q");
+  q.addEventListener("focus", () => { if (!q.value.trim()) showEmptySuggest(); else suggest(); });
   q.addEventListener("input", suggest);
   q.addEventListener("keydown", e => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault(); if (!items.length) return;
       hl = (hl + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-      document.querySelectorAll("#suggest button").forEach((b, i) => b.classList.toggle("hl", i === hl));
-    } else if (e.key === "Enter") { e.preventDefault(); if (items.length) pick(hl < 0 ? 0 : hl); }
-    else if (e.key === "Escape") $("#suggest").style.display = "none";
+      document.querySelectorAll("#suggest button[data-i]").forEach((b, i) => {
+        b.classList.toggle("hl", i === hl);
+        if (i === hl) b.scrollIntoView({ block: "nearest" });
+      });
+    } else if (e.key === "Enter") { e.preventDefault(); submitSearch(); }
+    else if (e.key === "Escape") closeSuggest();
   });
-  q.addEventListener("blur", () => setTimeout(() => $("#suggest").style.display = "none", 150));
-  $("#searchGo").onclick = () => { suggest(); if (items.length) pick(0); };
-  $("#clearBtn").onclick = () => { q.value = ""; state.current = null; state.ui.clearResult(); closeSide(); welcome(); try { history.replaceState(null, "", "#"); } catch (e) { } };
+  q.addEventListener("blur", () => setTimeout(closeSuggest, 150));
+  $("#searchGo").onclick = () => submitSearch();
+  $("#clearBtn").onclick = () => {
+    q.value = ""; state.current = null; state.ui.clearResult();
+    closeSide(); closeSuggest(); welcome();
+    try { history.replaceState(null, "", "#"); } catch (e) { }
+  };
 
   document.querySelectorAll(".chip[data-layer]").forEach(c => c.onclick = () => {
     const layer = state.ui.layers[c.dataset.layer], on = !c.classList.contains("on");

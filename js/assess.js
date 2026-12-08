@@ -160,7 +160,7 @@ function coastFactor(p, data) {
 }
 
 /* ---------- Overall: AHP-weighted score + override rules ---------- */
-export function assess(p, data) {
+export function assess(p, data, placeName = null) {
   const water = waterFactor(p, data);
   const factors = {
     flood: floodFactor(p, data),
@@ -184,7 +184,7 @@ export function assess(p, data) {
   else score = Math.min(score, OVERALL.medium - 1);
 
   return {
-    p, place: nearestPlace(p, data.places), generated: new Date(), dataVersion: data.meta.dataVersion,
+    p, place: placeName || nearestPlace(p, data.places), generated: new Date(), dataVersion: data.meta.dataVersion,
     factors, score, overall, highs: highs.map(f => f.name)
   };
 }

@@ -77,6 +77,8 @@ export function createMap(data, onClick) {
 
   function showResult(a) {
     if (pin) pin.setLatLng(a.p); else pin = L.marker(a.p, { icon: pinIcon }).addTo(map);
+    pin.unbindTooltip();
+    if (a.place) pin.bindTooltip(a.place, { direction: "top", offset: [0, -40] });
     evidence.clearLayers();
     const w = a.factors.water.nearest;
     if (w.d > 0 && w.at) {
